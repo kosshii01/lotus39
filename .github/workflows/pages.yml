@@ -20,7 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - run: node --check docs/emu/panel.js
+      - run: |
+          node --check docs/emu/panel.js
+          node --check docs/install/install.js
+          node tests/test_installer.mjs
       - name: Exclude private media and packages
         run: |
           if find docs -type f \( -iname '*.fwsc' -o -iname '*.wav' -o -iname '*.rfm1' -o -iname '*.f1a' -o -iname 'bank.h' \) | grep -q .; then
