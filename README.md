@@ -6,7 +6,7 @@ A Buddha-machine inspired sound machine for the M-VAVE FM-1.
 
 ![LOTUS 39 LCD illustration](docs/lcd.svg)
 
-[Website (once Pages is enabled)](https://kosshii01.github.io/lotus39/) · [Browser panel](https://kosshii01.github.io/lotus39/emu/) · [Cheat sheet](docs/cheatsheet/index.html) · [Local build guide](docs/BUILD.md) · [Build checks](https://github.com/kosshii01/lotus39/actions)
+[Website](https://kosshii01.github.io/lotus39/) · [Browser panel](https://kosshii01.github.io/lotus39/emu/) · [Cheat sheet](docs/cheatsheet/index.html) · [Local build guide](docs/BUILD.md) · [Build checks](https://github.com/kosshii01/lotus39/actions)
 
 ## Features
 
