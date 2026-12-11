@@ -3,6 +3,23 @@
 #include "codec.h"
 static volatile uint32_t request,ack_request=~0u,params,playing_request=1,repeat_request=0,actual,progress,level;
 static uint32_t ui_track,ui_seq,ui_play=1,ui_repeat,ui_fx[4]={25,30,12,15};
+static uint32_t vivid;
+typedef struct {uint32_t last;int32_t direction;} EncoderAccel;
+static EncoderAccel fx_accel[4];
+/* Per-knob speed, not a global timer. Reversal and the first detent are precise.
+ * A batch of detents is normalized by its count to tolerate LCD drawing latency. */
+static int32_t accelerated(EncoderAccel *s,int32_t d,uint32_t now){
+ if(!d)return 0;
+ d=clamp(d,-100,100);
+ int32_t direction=d>0?1:-1;
+ uint32_t count=(uint32_t)(d>0?d:-d),dt=now-s->last,step=1;
+ if(s->direction==direction && dt<300u){
+  uint32_t per=dt/count;
+  step=per<15?8:per<30?4:per<60?2:1;
+ }
+ s->last=now;s->direction=direction;
+ return d*(int32_t)step;
+}
 static uint32_t seen,playing=1,phase,track,rng=0x12345678,position;
 static Decoder dec;
 static int32_t a,b,fade,noise_lp,env;
@@ -54,14 +71,20 @@ static void draw(void){
  if(last_level!=l){last_level=l;rect(18,132,101,8,red);for(int i=0;i<12;i++)rect(19+i*8,133,6,5,(uint32_t)(i*21)<l?cream:shadow);}
 }
 static void select_track(int32_t t){while(t<0)t+=BANK_COUNT;ui_track=(uint32_t)t%BANK_COUNT;ui_seq=(ui_seq+1)&0xFFFFFFu;request=(ui_seq<<8)|ui_track;ui_play=1;playing_request=1;}
-void setup(void){red=RGB(166,31,24);dark=RGB(50,12,9);gold=RGB(222,166,64);cream=RGB(255,224,145);lcd=RGB(166,180,107);ink=RGB(39,57,30);shadow=RGB(91,20,15);light=RGB(209,72,44);params=25u|(30u<<8)|(12u<<16)|(15u<<24);request=0;seen=~0u;reset_fx();static_screen();draw();}
+static void palette(void){
+ if(vivid){red=RGB(200,0,0);dark=RGB(24,0,0);gold=RGB(255,160,0);cream=RGB(255,213,105);lcd=RGB(145,180,32);ink=RGB(16,32,0);shadow=RGB(76,0,0);light=RGB(235,40,8);}
+ else{red=RGB(166,31,24);dark=RGB(50,12,9);gold=RGB(222,166,64);cream=RGB(255,224,145);lcd=RGB(166,180,107);ink=RGB(39,57,30);shadow=RGB(91,20,15);light=RGB(209,72,44);}
+}
+void setup(void){palette();params=25u|(30u<<8)|(12u<<16)|(15u<<24);request=0;seen=~0u;reset_fx();static_screen();draw();}
 void loop(void){if(ack_request==request)ui_track=actual;int32_t delta=encoder(ENC_SELECT)+encoder(ENC_PRESETS)+encoder(ENC_ALGORITHM);if(button_pressed(BTN_OCT_UP))delta++;if(button_pressed(BTN_OCT_DOWN))delta--;if(delta)select_track((int32_t)ui_track+delta);for(int k=0;k<KEY_COUNT;k++)if(key_pressed(k))select_track(k);
  if(button_pressed(BTN_PLAY)){ui_play^=1;playing_request=ui_play;}if(button_pressed(BTN_HOME)){ui_play=0;playing_request=0;}if(button_pressed(BTN_REC))select_track(ui_track);if(button_pressed(BTN_SEQ)){ui_repeat^=1;repeat_request=ui_repeat;}
  if(button_pressed(BTN_FX)){for(int i=0;i<4;i++)ui_fx[i]=0;}
  if(button_pressed(BTN_ENV)){ui_fx[0]=65;ui_fx[1]=65;ui_fx[2]=36;ui_fx[3]=20;}
- for(int i=0;i<4;i++)ui_fx[i]=(uint32_t)clamp((int32_t)ui_fx[i]+encoder(ENC_KNOB1+i)*2,0,100);
+ uint32_t now=millis();
+ for(int i=0;i<4;i++)ui_fx[i]=(uint32_t)clamp((int32_t)ui_fx[i]+accelerated(&fx_accel[i],encoder(ENC_KNOB1+i),now),0,100);
  params=ui_fx[0]|(ui_fx[1]<<8)|(ui_fx[2]<<16)|(ui_fx[3]<<24);
- uint32_t now=millis();if(now-last_draw>=100){last_draw=now;draw();}}
+ if(button_pressed(BTN_GLO)){vivid^=1;palette();static_screen();last_req=last_params=last_play=last_repeat=last_prog=last_level=~0u;led_button(BTN_GLO,vivid);draw();}
+ if(now-last_draw>=100){last_draw=now;draw();}}
 static void begin(uint32_t t){track=t%BANK_COUNT;decoder_start(&dec,track);position=0;phase=0;a=decoder_sample(&dec);b=tracks[track].samples>1?decoder_sample(&dec):a;fade=0;actual=track;progress=0;}
 static int32_t abs32(int32_t x){return x<0?-x:x;}
 static int32_t fx(int32_t x,uint32_t p){

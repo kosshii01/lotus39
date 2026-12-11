@@ -24,6 +24,7 @@ def main():
   for f in ('main.c','codec.h'):shutil.copy2(ROOT/'src'/f,w/'src'/f)
   (w/'src/bank.h').write_text('#define LOTUS_PRIVATE_BANK 1\n'+bank.read_text())
   shutil.copy2(ROOT/'firmware.json',w/'firmware.json')
+  run('python3',str(ROOT/'tools/patch_foma_lcd.py'),str(w))
   entry='import sys,json,time;sys.path.insert(0,"tools");import build as b;c=b.config();b.build_site();n=b.build_wasm(c);(b.SITE/"build.json").write_text(json.dumps(dict(id=str(time.time_ns()),name=c["name"],version=c["version"],identity=c["product"],wasm=True,fwsc=False,ok=True,log="Emulator-only preview; no installable package.")))'
   digest=None
   if a.native_wasm:run('python3','-c',entry,cwd=w)

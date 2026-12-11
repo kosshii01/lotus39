@@ -10,7 +10,8 @@ static void block(void){memset(out,0,sizeof(out));audio(out,256);for(int i=0;i<5
 static void press(int b){btn=b;loop();block();}
 int main(void){
  Decoder d;for(uint32_t t=0;t<BANK_COUNT;t++){decoder_start(&d,t);int any=0;for(uint32_t i=0;i<tracks[t].samples;i++)any|=(decoder_sample(&d)!=0);assert(any);assert(d.frame==tracks[t].hops);}
- setup();block();assert(playing&&track==0);press(BTN_OCT_DOWN);assert(track==38);press(BTN_OCT_UP);assert(track==0);enc[ENC_SELECT]=5;loop();block();assert(track==5);k=24;loop();block();assert(track==24);
+ EncoderAccel e={0};assert(accelerated(&e,1,1000)==1);assert(accelerated(&e,1,1100)==1);assert(accelerated(&e,1,1140)==2);assert(accelerated(&e,1,1160)==4);assert(accelerated(&e,1,1170)==8);assert(accelerated(&e,-1,1175)==-1);assert(accelerated(&e,-4,1215)==-32);assert(accelerated(&e,-1,1600)==-1);EncoderAccel other={0};assert(accelerated(&other,1,1601)==1);assert(accelerated(&e,0,1700)==0);
+ setup();block();uint16_t base_red=red;press(BTN_GLO);assert(vivid&&red!=base_red);press(BTN_GLO);assert(!vivid&&red==base_red);assert(playing&&track==0);press(BTN_OCT_DOWN);assert(track==38);press(BTN_OCT_UP);assert(track==0);enc[ENC_SELECT]=5;loop();block();assert(track==5);k=24;loop();block();assert(track==24);
  press(BTN_FX);assert(params==0);press(BTN_PLAY);assert(!playing);block();for(int i=0;i<512;i++)assert(!out[i]);press(BTN_PLAY);assert(playing);
  press(BTN_ENV);assert(params==(65u|(65u<<8)|(36u<<16)|(20u<<24)));
  for(int i=0;i<4;i++)enc[ENC_KNOB1+i]=100;loop();block();assert(params==0x64646464u);

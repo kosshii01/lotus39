@@ -2,7 +2,7 @@
 
 A Buddha-machine inspired sound machine for the M-VAVE FM-1.
 
-**v0.3.2 development preview — no hardware-verified release yet.**
+**v0.4.0 development preview — no hardware-verified release yet.**
 
 ![LOTUS 39 LCD illustration](docs/lcd.svg)
 
@@ -26,3 +26,7 @@ The original recovered recordings remain the reference bank for personal builds.
 The project is independent of M-VAVE and is not submitted to The Firmware Hub.
 
 See [CREDITS.md](CREDITS.md) and [AUDIO_LICENSE.md](AUDIO_LICENSE.md). No automatic device flashing. The [local-file installer](https://kosshii01.github.io/lotus39/install/) accepts trusted FM-1 FWSC files and hash-verified official V15. No hardware-tested LOTUS 39 FWSC is published; device and recovery tests remain required before a release. No files are uploaded. 
+
+## v0.4.0
+
+Hardware LCD initialization uses the FM-1 SDK's positive and negative gamma tables (voltage and inversion unchanged). GLO toggles an optional vivid palette. Four effect encoders use independent speed-sensitive increments of 1, 2, 4 or 8, with precise first detents and reversals. Physical display and controls require user validation. The v0.3.2 local RFM1 remains usable; it does not contain these changes.
