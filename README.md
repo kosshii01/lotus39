@@ -2,7 +2,7 @@
 
 A Buddha-machine inspired sound machine for the M-VAVE FM-1.
 
-**v0.7.0 development preview — no hardware-verified release yet.**
+**v0.8.0 development preview — no hardware-verified release yet.**
 
 ![LOTUS 39 LCD illustration](docs/lcd.svg)
 
@@ -42,3 +42,7 @@ The normal physical LCD palette is adjusted using side-by-side photographs of v0
 ## v0.7.0 persistent effect controls
 
 DRIVE, TONE, NOISE and ROOM now persist with track and GLO in the same 16-byte CRC-protected journal record. Automatic save after 350 ms of stable values; FX/SEL/ENV/GLO and SAVE request immediate checkpoints. Existing v0.5.0/v0.6.0 records restore track/GLO and use the default FX values until a new record is written. Identical settings are never re-written. Power loss before a checkpoint may restore the previous settings. The palette, DSP, audio bank and encoder acceleration are unchanged. Target identity FM-1_947. The older RFM1 browser build is unchanged.
+
+## v0.8.0 transport fixes
+
+Boot still auto-plays the saved track. SELECT/PRESETS/ALGORITHM, OCT±, keys and REC preserve play/pause state. PLAY toggles pause/resume; HOME stops and rewinds. Stopped audio is silent even with NOISE and ROOM at maximum. Audio processing waits for initialization and owns DSP resets. Deferred SAVE/preset/GLO checkpoints survive a pending track change. The tone filter uses widened intermediate products to prevent possible signed overflow without altering its intended fixed-point formula. Regression tests cover the selector/transport matrix, pause position, boot, save and silence. Hardware validation is still required. The original audio bank, palette, codec and encoder tuning are unchanged. Target identity FM-1_948.

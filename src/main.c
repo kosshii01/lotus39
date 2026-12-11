@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "fm1.h"
 #include "codec.h"
-static volatile uint32_t request,ack_request=~0u,params,playing_request=1,repeat_request=0,actual,progress,level;
+static volatile uint32_t ready,request,ack_request=~0u,params,playing_request=1,repeat_request=0,actual,progress,level;
 static uint32_t ui_track,ui_seq,ui_play=1,ui_repeat,ui_fx[4]={25,30,12,15};
 static uint32_t vivid; /* 0 = saturated default, 1 = brighter */
 #define LOTUS_TRACK_MAGIC 0x4C333954u
@@ -10,7 +10,7 @@ static uint32_t saved_state=0,observed_state=~0u,saved_fx=LOTUS_DEFAULT_FX,obser
 static int fx_valid(uint32_t p){for(unsigned i=0;i<4;i++)if(((p>>(8*i))&255u)>100u)return 0;return 1;}
 #define LOTUS_GLO_BIT 0x100u
 static int state_valid(uint32_t v){return !(v&~0x13fu)&&(v&63u)<BANK_COUNT;}
-static int save_failed;
+static int save_failed,save_pending;
 typedef struct {uint32_t last;int32_t direction;} EncoderAccel;
 static EncoderAccel fx_accel[4];
 /* Per-knob speed, not a global timer. Reversal and the first detent are precise.
@@ -72,40 +72,44 @@ static void static_screen(void){
 }
 static void draw(void){
  uint32_t t=actual,pr=progress,p=params,l=level;
+ if(ack_request!=request){t=ui_track;pr=0;l=0;}
  if(last_req!=t||last_play!=ui_play||last_repeat!=ui_repeat){last_req=t;last_play=ui_play;last_repeat=ui_repeat;rect(21,57,95,65,lcd);char n[3];digits(n,t+1);text(25,60,n,ink,FONT_BIG);text(67,69,"/39",ink,FONT_SMALL);text(25,96,ui_play?(ui_repeat?"ALL":"LOOP"):"STOP",ink,FONT_SMALL);last_prog=~0u;led_button(BTN_PLAY,ui_play);led_button(BTN_SEQ,ui_repeat);for(int k=0;k<KEY_COUNT;k++)led_key(k,(uint32_t)k==t);}
  if(last_prog!=pr){last_prog=pr;rect(25,116,86,3,lcd);rect(25,116,(int)(pr*86/255),3,ink);}
  if(last_params!=p){last_params=p;for(int i=0;i<4;i++){uint32_t v=(p>>(i*8))&127;int x=16+i*53;rect(x+1,191,44,7,dark);rect(x+1,191,(int)(v*44/100),7,gold);rect(x,199,46,16,red);char n[4];if(v==100){n[0]='1';n[1]='0';n[2]='0';n[3]=0;}else digits(n,v);text(x+10,199,n,cream,FONT_SMALL);}}
  if(last_level!=l){last_level=l;rect(18,132,101,8,red);for(int i=0;i<12;i++)rect(19+i*8,133,6,5,(uint32_t)(i*21)<l?cream:shadow);}
 }
-static void select_track(int32_t t){while(t<0)t+=BANK_COUNT;ui_track=(uint32_t)t%BANK_COUNT;ui_seq=(ui_seq+1)&0xFFFFFFu;request=(ui_seq<<8)|ui_track;ui_play=1;playing_request=1;}
+static void select_track(int32_t t){while(t<0)t+=BANK_COUNT;ui_track=(uint32_t)t%BANK_COUNT;ui_seq=(ui_seq+1)&0xFFFFFFu;request=(ui_seq<<8)|ui_track;}
 static void palette(void){
  if(vivid){red=RGB(255,0,0);dark=RGB(40,0,0);gold=RGB(255,192,0);cream=RGB(255,239,150);lcd=RGB(182,218,48);ink=RGB(16,32,0);shadow=RGB(110,0,0);light=RGB(255,72,16);}
  else{red=RGB(232,0,0);dark=RGB(48,0,0);gold=RGB(255,176,16);cream=RGB(255,224,125);lcd=RGB(212,209,90);ink=RGB(24,40,8);shadow=RGB(128,4,0);light=RGB(248,32,8);}
 }
 static void remember_track(uint32_t now,int force){
+ if(force)save_pending=1;
  if(ack_request!=request)return;
  uint32_t t=actual;
  if(t>=BANK_COUNT)return;
  uint32_t state=t|(vivid?LOTUS_GLO_BIT:0u);
  uint32_t p=params;
  if(state!=observed_state||p!=observed_fx){observed_state=state;observed_fx=p;changed_at=now;}
- if(state==saved_state&&p==saved_fx)return;
- if(!force && (now-changed_at<350u || (save_failed && now-save_attempt<5000u)))return;
+ if(state==saved_state&&p==saved_fx){save_pending=0;return;}
+ if(!force&&save_failed&&now-save_attempt<5000u)return;
+ if(!save_pending&&now-changed_at<350u)return;
  uint32_t record[3]={LOTUS_TRACK_MAGIC,state,p};save_attempt=now;
- if(settings_save(record,sizeof record)==0){saved_state=state;saved_fx=p;save_failed=0;}
+ if(settings_save(record,sizeof record)==0){saved_state=state;saved_fx=p;save_failed=0;save_pending=0;}
  else save_failed=1;
 }
 void setup(void){
+ ready=0;
  uint32_t record[3]={0,0,LOTUS_DEFAULT_FX};
- saved_state=0;saved_fx=LOTUS_DEFAULT_FX;observed_state=observed_fx=~0u;save_failed=0;
+ saved_state=0;saved_fx=LOTUS_DEFAULT_FX;observed_state=observed_fx=~0u;save_failed=save_pending=0;
  if(settings_load(record,sizeof record)==0&&record[0]==LOTUS_TRACK_MAGIC&&state_valid(record[1])&&fx_valid(record[2])){saved_state=record[1];saved_fx=record[2];}
  vivid=!!(saved_state&LOTUS_GLO_BIT);palette();led_button(BTN_GLO,vivid);
  for(unsigned i=0;i<4;i++)ui_fx[i]=(saved_fx>>(8*i))&255u;
- params=saved_fx;seen=~0u;select_track(saved_state&63u);reset_fx();static_screen();
- last_req=last_params=last_play=last_repeat=last_prog=last_level=~0u;draw();
+ params=saved_fx;seen=~0u;ack_request=~0u;ui_play=playing_request=1;ui_repeat=repeat_request=0;actual=saved_state&63u;progress=level=0;select_track(saved_state&63u);static_screen();
+ last_req=last_params=last_play=last_repeat=last_prog=last_level=~0u;draw();ready=1;
 }
 void loop(void){if(ack_request==request)ui_track=actual;int32_t delta=encoder(ENC_SELECT)+encoder(ENC_PRESETS)+encoder(ENC_ALGORITHM);if(button_pressed(BTN_OCT_UP))delta++;if(button_pressed(BTN_OCT_DOWN))delta--;if(delta)select_track((int32_t)ui_track+delta);for(int k=0;k<KEY_COUNT;k++)if(key_pressed(k))select_track(k);
- if(button_pressed(BTN_PLAY)){ui_play^=1;playing_request=ui_play;}if(button_pressed(BTN_HOME)){ui_play=0;playing_request=0;}if(button_pressed(BTN_REC))select_track(ui_track);if(button_pressed(BTN_SEQ)){ui_repeat^=1;repeat_request=ui_repeat;}
+ if(button_pressed(BTN_PLAY)){ui_play^=1;playing_request=ui_play;}if(button_pressed(BTN_HOME)){ui_play=0;playing_request=0;select_track(ui_track);}if(button_pressed(BTN_REC))select_track(ui_track);if(button_pressed(BTN_SEQ)){ui_repeat^=1;repeat_request=ui_repeat;}
  int preset_changed=0;
  if(button_pressed(BTN_FX)){for(int i=0;i<4;i++)ui_fx[i]=0;preset_changed=1;}
  if(button_pressed(BTN_SEL)){ui_fx[0]=25;ui_fx[1]=30;ui_fx[2]=12;ui_fx[3]=15;preset_changed=1;}
@@ -132,9 +136,9 @@ static int32_t fx(int32_t x,uint32_t p){
  int32_t omega=cutoff*6283/1000;
  int32_t alpha=omega*256/(SAMPLE_RATE+omega);
  int32_t xq=x*256;
- tone_low+=(xq-tone_low)*alpha/256;
+ tone_low+=(int32_t)(((int64_t)(xq-tone_low)*alpha)/256);
  int32_t h1=xq-tone_low;
- tone_mid+=(h1-tone_mid)*alpha/256;
+ tone_mid+=(int32_t)(((int64_t)(h1-tone_mid)*alpha)/256);
  int32_t h2=(h1-tone_mid)/256;
  int32_t mix=tone*(200-tone)/100;
  int32_t shaped=(x*(100-mix)+h2*mix)/100;
@@ -164,7 +168,7 @@ static int32_t fx(int32_t x,uint32_t p){
  if(room)x=(x*(100-room*60/100)+diff*room*95/100)/100;
  return clamp(x,-30000,30000);
 }
-void audio(int32_t *out,uint32_t frames){uint32_t req=request,p=params;if(req!=seen){seen=req;reset_fx();begin(req&255u);ack_request=req;}if(playing&&!playing_request)reset_fx();playing=playing_request;int32_t peak=0;
+void audio(int32_t *out,uint32_t frames){if(!ready)return;uint32_t req=request,p=params;if(req!=seen){seen=req;reset_fx();begin(req&255u);ack_request=req;}if(playing&&!playing_request)reset_fx();playing=playing_request;if(!playing){level=0;progress=position*255u/tracks[track].samples;return;}int32_t peak=0;
  for(uint32_t i=0;i<frames;i++){int32_t x=0;if(playing){x=a+(b-a)*(int32_t)(phase*256u/SAMPLE_RATE)/256;int32_t g=fade<220?fade:220;uint32_t rem=tracks[track].samples-position;if(rem<30&&g>(int32_t)(rem*220/30))g=(int32_t)(rem*220/30);if(fade<220)fade++;x=x*g/220;phase+=BANK_RATE;if(phase>=SAMPLE_RATE){phase-=SAMPLE_RATE;position++;a=b;if(position+1<tracks[track].samples)b=decoder_sample(&dec);else b=a;if(position>=tracks[track].samples){begin(repeat_request?(track+1)%BANK_COUNT:track);}}
   x=fx(x,p);if(abs32(x)>peak)peak=abs32(x);}
   out[2*i]+=x/2;out[2*i+1]+=x/2;}
