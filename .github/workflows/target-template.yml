@@ -2,7 +2,7 @@ name: Compile target template (no audio)
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/target-template.yml','tools/make_empty_bank.py','tools/patch_foma_lcd.py','src/**','firmware.json']
+    paths: ['.github/workflows/target-template.yml','tools/make_empty_bank.py','tools/patch_foma_lcd.py','tools/patch_foma_controls.py','tools/lotus_track_journal.h','src/**','firmware.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/src/main.c" "$GITHUB_WORKSPACE/src/codec.h" src/
           cp "$GITHUB_WORKSPACE/firmware.json" .
           python "$GITHUB_WORKSPACE/tools/patch_foma_lcd.py" "$PWD"
+          python "$GITHUB_WORKSPACE/tools/patch_foma_controls.py" "$PWD"
           { echo '#define LOTUS_PRIVATE_BANK 1'; cat "$RUNNER_TEMP/empty-bank/bank.h"; } > src/bank.h
           docker pull --platform linux/amd64 konsumer/foma-toolchain
           IMAGE="$(docker image inspect --format '{{index .RepoDigests 0}}' konsumer/foma-toolchain)"

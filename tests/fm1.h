@@ -10,4 +10,5 @@ enum {ENC_SELECT,ENC_ALGORITHM,ENC_KNOB1,ENC_KNOB2,ENC_KNOB3,ENC_KNOB4,ENC_PRESE
 enum {FONT_SMALL,FONT_BIG};
 void pixel(int,int,uint16_t);void line(int,int,int,int,uint16_t);
 uint32_t millis(void);int32_t encoder(int);int button_pressed(int);int key_pressed(int);void clear(uint16_t);int text(int,int,const char*,uint16_t,int);void frame(int,int,int,int,uint16_t);void rect(int,int,int,int,uint16_t);void led_button(int,int);void led_key(int,int);
+int settings_load(void*,uint32_t);int settings_save(const void*,uint32_t);
 #endif

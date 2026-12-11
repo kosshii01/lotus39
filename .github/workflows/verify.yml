@@ -28,6 +28,8 @@ jobs:
           python pack.py "$RUNNER_TEMP/fixture.zip" "$RUNNER_TEMP/fixture-bank"
           cc -O2 -Itests -I"$RUNNER_TEMP/fixture-bank" tests/test_host.c -o "$RUNNER_TEMP/test-lotus"
           "$RUNNER_TEMP/test-lotus"
+          cc -O2 tests/test_journal.c -o "$RUNNER_TEMP/test-journal"
+          "$RUNNER_TEMP/test-journal"
       - name: Check browser panel JS
         run: node --check docs/emu/panel.js
       - name: Compile standard Foma WASM using full-size test bank
