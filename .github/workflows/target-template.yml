@@ -1,0 +1,44 @@
+name: Compile target template (no audio)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/target-template.yml','tools/make_empty_bank.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Generate silent placeholder
+        run: python tools/make_empty_bank.py "$RUNNER_TEMP/empty-bank"
+      - name: Compile and verify hardware target with Foma
+        run: |
+          set -euo pipefail
+          git clone https://github.com/konsumer/foma.git "$RUNNER_TEMP/foma"
+          cd "$RUNNER_TEMP/foma"
+          git checkout --detach 885100f027356014b42a1d9c7d9902eb3ac41801
+          cp "$GITHUB_WORKSPACE/src/main.c" "$GITHUB_WORKSPACE/src/codec.h" src/
+          cp "$GITHUB_WORKSPACE/firmware.json" .
+          { echo '#define LOTUS_PRIVATE_BANK 1'; cat "$RUNNER_TEMP/empty-bank/bank.h"; } > src/bank.h
+          docker pull --platform linux/amd64 konsumer/foma-toolchain
+          IMAGE="$(docker image inspect --format '{{index .RepoDigests 0}}' konsumer/foma-toolchain)"
+          echo "Toolchain: $IMAGE"
+          docker run --rm --init --platform linux/amd64 -v "$PWD:/work" -w /work "$IMAGE" python3 tools/build.py
+          python -c 'import json; x=json.load(open("build/web/build.json")); print(x); assert x["fwsc"]'
+          mkdir -p "$RUNNER_TEMP/template"
+          cp build/fm1/firmware.bin build/web/firmware.fwsc "$RUNNER_TEMP/template/"
+          cp "$RUNNER_TEMP/empty-bank/placeholder.bin" tools/fm1pkg_make.py "$RUNNER_TEMP/template/"
+          python -c 'from pathlib import Path; import hashlib,json; d=Path("'$RUNNER_TEMP'/template"); a=(d/"firmware.bin").read_bytes(); b=(d/"placeholder.bin").read_bytes(); assert a.count(b)==1; (d/"metadata.json").write_text(json.dumps({"offset":a.index(b),"size":len(b),"app_size":len(a),"app_sha256":hashlib.sha256(a).hexdigest(),"template_sha256":hashlib.sha256((d/"firmware.fwsc").read_bytes()).hexdigest(),"foma":"885100f027356014b42a1d9c7d9902eb3ac41801","source_commit":"'$GITHUB_SHA'","toolchain":"'$IMAGE'"},indent=2)); print((d/"metadata.json").read_text())'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: target-template-NOT-FOR-FLASHING
+          path: ${{ runner.temp }}/template
+          retention-days: 7
