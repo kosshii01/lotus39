@@ -4,6 +4,8 @@
  * is committed in the alternate sector. Do not touch OTA or application data. */
 #define LT_MAGIC 0x4C333954u
 #define LT_SLOTS 256u
+/* Packed state: low six bits track, bit 8 GLO. Older track-only records remain valid. */
+static int lt_state_valid(uint32_t v){return !(v&~0x13fu)&&(v&63u)<39u;}
 #define LT_BASE (SETTINGS_AT+0x1000u)
 _Static_assert(LT_BASE+0x2000u<=SETTINGS_END,"journal range");
 static uint32_t lt_seq,lt_track,lt_sector,lt_next[2];
@@ -20,7 +22,7 @@ static int lt_init(void){
    uint32_t *r=block+j*4,idx=b*16+j;
    if(r[0]==0xffffffffu&&r[1]==0xffffffffu&&r[2]==0xffffffffu&&r[3]==0xffffffffu)continue;
    lt_next[s]=idx+1;
-   if(r[0]!=LT_MAGIC||r[2]>=39u||r[3]!=lt_check(r))continue;
+   if(r[0]!=LT_MAGIC||!lt_state_valid(r[2])||r[3]!=lt_check(r))continue;
    if(!lt_valid||(int32_t)(r[1]-lt_seq)>0){lt_valid=1;lt_seq=r[1];lt_track=r[2];lt_sector=s;}
   }
  }
@@ -31,7 +33,7 @@ static int lt_load(void *p){
  uint32_t *r=p;r[0]=LT_MAGIC;r[1]=lt_track;return 0;
 }
 static int lt_save(const void *p){
- const uint32_t *v=p;if(v[0]!=LT_MAGIC||v[1]>=39u||lt_init())return -1;
+ const uint32_t *v=p;if(v[0]!=LT_MAGIC||!lt_state_valid(v[1])||lt_init())return -1;
  if(lt_valid&&lt_track==v[1])return 0;
  uint32_t s=lt_sector,took;
  if(lt_next[s]>=LT_SLOTS){

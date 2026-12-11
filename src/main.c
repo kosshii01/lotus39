@@ -5,7 +5,9 @@ static volatile uint32_t request,ack_request=~0u,params,playing_request=1,repeat
 static uint32_t ui_track,ui_seq,ui_play=1,ui_repeat,ui_fx[4]={25,30,12,15};
 static uint32_t vivid; /* 0 = saturated default, 1 = brighter */
 #define LOTUS_TRACK_MAGIC 0x4C333954u
-static uint32_t saved_track=0,observed_track=~0u,changed_at,save_attempt;
+static uint32_t saved_state=0,observed_state=~0u,changed_at,save_attempt;
+#define LOTUS_GLO_BIT 0x100u
+static int state_valid(uint32_t v){return !(v&~0x13fu)&&(v&63u)<BANK_COUNT;}
 static int save_failed;
 typedef struct {uint32_t last;int32_t direction;} EncoderAccel;
 static EncoderAccel fx_accel[4];
@@ -76,20 +78,21 @@ static void draw(void){
 static void select_track(int32_t t){while(t<0)t+=BANK_COUNT;ui_track=(uint32_t)t%BANK_COUNT;ui_seq=(ui_seq+1)&0xFFFFFFu;request=(ui_seq<<8)|ui_track;ui_play=1;playing_request=1;}
 static void palette(void){
  if(vivid){red=RGB(255,0,0);dark=RGB(40,0,0);gold=RGB(255,192,0);cream=RGB(255,239,150);lcd=RGB(182,218,48);ink=RGB(16,32,0);shadow=RGB(110,0,0);light=RGB(255,72,16);}
- else{red=RGB(200,0,0);dark=RGB(24,0,0);gold=RGB(255,160,0);cream=RGB(255,213,105);lcd=RGB(145,180,32);ink=RGB(16,32,0);shadow=RGB(76,0,0);light=RGB(235,40,8);}
+ else{red=RGB(232,0,0);dark=RGB(48,0,0);gold=RGB(255,176,16);cream=RGB(255,224,125);lcd=RGB(212,209,90);ink=RGB(24,40,8);shadow=RGB(128,4,0);light=RGB(248,32,8);}
 }
 static void remember_track(uint32_t now,int force){
  if(ack_request!=request)return;
  uint32_t t=actual;
  if(t>=BANK_COUNT)return;
- if(t!=observed_track){observed_track=t;changed_at=now;}
- if(t==saved_track)return;
+ uint32_t state=t|(vivid?LOTUS_GLO_BIT:0u);
+ if(state!=observed_state){observed_state=state;changed_at=now;}
+ if(state==saved_state)return;
  if(!force && (now-changed_at<350u || (save_failed && now-save_attempt<5000u)))return;
- uint32_t record[2]={LOTUS_TRACK_MAGIC,t};save_attempt=now;
- if(settings_save(record,sizeof record)==0){saved_track=t;save_failed=0;}
+ uint32_t record[2]={LOTUS_TRACK_MAGIC,state};save_attempt=now;
+ if(settings_save(record,sizeof record)==0){saved_state=state;save_failed=0;}
  else save_failed=1;
 }
-void setup(void){uint32_t record[2]={0,0};if(settings_load(record,sizeof record)==0&&record[0]==LOTUS_TRACK_MAGIC&&record[1]<BANK_COUNT)saved_track=record[1];palette();params=25u|(30u<<8)|(12u<<16)|(15u<<24);seen=~0u;select_track(saved_track);reset_fx();static_screen();draw();}
+void setup(void){uint32_t record[2]={0,0};if(settings_load(record,sizeof record)==0&&record[0]==LOTUS_TRACK_MAGIC&&state_valid(record[1]))saved_state=record[1];vivid=!!(saved_state&LOTUS_GLO_BIT);palette();led_button(BTN_GLO,vivid);params=25u|(30u<<8)|(12u<<16)|(15u<<24);seen=~0u;select_track(saved_state&63u);reset_fx();static_screen();draw();}
 void loop(void){if(ack_request==request)ui_track=actual;int32_t delta=encoder(ENC_SELECT)+encoder(ENC_PRESETS)+encoder(ENC_ALGORITHM);if(button_pressed(BTN_OCT_UP))delta++;if(button_pressed(BTN_OCT_DOWN))delta--;if(delta)select_track((int32_t)ui_track+delta);for(int k=0;k<KEY_COUNT;k++)if(key_pressed(k))select_track(k);
  if(button_pressed(BTN_PLAY)){ui_play^=1;playing_request=ui_play;}if(button_pressed(BTN_HOME)){ui_play=0;playing_request=0;}if(button_pressed(BTN_REC))select_track(ui_track);if(button_pressed(BTN_SEQ)){ui_repeat^=1;repeat_request=ui_repeat;}
  if(button_pressed(BTN_FX)){for(int i=0;i<4;i++)ui_fx[i]=0;}
@@ -98,8 +101,9 @@ void loop(void){if(ack_request==request)ui_track=actual;int32_t delta=encoder(EN
  uint32_t now=millis();
  for(int i=0;i<4;i++)ui_fx[i]=(uint32_t)clamp((int32_t)ui_fx[i]+accelerated(&fx_accel[i],encoder(ENC_KNOB1+i),now),0,100);
  params=ui_fx[0]|(ui_fx[1]<<8)|(ui_fx[2]<<16)|(ui_fx[3]<<24);
- if(button_pressed(BTN_GLO)){vivid^=1;palette();static_screen();last_req=last_params=last_play=last_repeat=last_prog=last_level=~0u;led_button(BTN_GLO,vivid);draw();}
- remember_track(now,button_pressed(BTN_SAVE));
+ int glo_changed=button_pressed(BTN_GLO);
+ if(glo_changed){vivid^=1;palette();static_screen();last_req=last_params=last_play=last_repeat=last_prog=last_level=~0u;led_button(BTN_GLO,vivid);draw();}
+ remember_track(now,glo_changed||button_pressed(BTN_SAVE));
  if(now-last_draw>=100){last_draw=now;draw();}}
 static void begin(uint32_t t){track=t%BANK_COUNT;decoder_start(&dec,track);position=0;phase=0;a=decoder_sample(&dec);b=tracks[track].samples>1?decoder_sample(&dec):a;fade=0;actual=track;progress=0;}
 static int32_t abs32(int32_t x){return x<0?-x:x;}

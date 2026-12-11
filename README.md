@@ -2,7 +2,7 @@
 
 A Buddha-machine inspired sound machine for the M-VAVE FM-1.
 
-**v0.5.0 development preview — no hardware-verified release yet.**
+**v0.6.0 development preview — no hardware-verified release yet.**
 
 ![LOTUS 39 LCD illustration](docs/lcd.svg)
 
@@ -34,3 +34,7 @@ Hardware LCD initialization uses the FM-1 SDK's positive and negative gamma tabl
 ## v0.5.0 hardware controls
 
 Default saturated palette; GLO switches to brighter colors (not a backlight voltage change). SEL restores 25/30/12/15, FX clears, ENV sets toy mode. Track selection is restored at boot, including automatically advanced tracks after a 350 ms settle. SAVE forces a checkpoint. The target uses two reserved settings sectors as an append-only CRC-protected journal; a power cut before the checkpoint may restore the previous track. Four FX encoder inputs accept single Gray-code transitions after initialization; other encoders are unchanged. Physical speed, color and storage behavior still need validation. Version 0.5.0 gives the upstream updater a new identity FM-1_945 (minor digit). The old RFM1 is unchanged.
+
+## v0.6.0 display and persistence
+
+The normal physical LCD palette is adjusted using side-by-side photographs of v0.5.0 hardware and the v0.3.2 web emulator. The red background is RGB(232,0,0), the green number panel RGB(212,209,90); darker details and gold highlights are adjusted as well. Exact colorimetric matching is not established: the LCD and monitor have different native gamut, and camera exposure and white balance affect measurements. The bright GLO palette and SDK gamma values are unchanged. GLO is now stored with the current track in the CRC-protected journal; old track-only records remain readable. GLO toggles request an immediate checkpoint, or after selection settles if audio has not acknowledged the current track. No audio or DSP changes. Target identity FM-1_946. The original RFM1 remains the visual reference, not an updated v0.6.0 emulator.
