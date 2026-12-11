@@ -1,0 +1,22 @@
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+#include "../src/main.c"
+static int btn=-1,k=-1,enc[7];static uint32_t clockms;static int32_t out[512];
+uint32_t millis(void){return clockms+=10;}int32_t encoder(int e){int x=enc[e];enc[e]=0;return x;}int button_pressed(int b){if(btn==b){btn=-1;return 1;}return 0;}int key_pressed(int i){if(i==k){k=-1;return 1;}return 0;}
+void clear(uint16_t c){(void)c;}int text(int x,int y,const char*s,uint16_t c,int f){(void)y;(void)c;return x+(int)strlen(s)*(f?16:8);}void pixel(int a,int b,uint16_t c){(void)a;(void)b;(void)c;}void line(int a,int b,int c,int d,uint16_t e){(void)a;(void)b;(void)c;(void)d;(void)e;}
+void rect(int a,int b,int c,int d,uint16_t e){(void)a;(void)b;(void)c;(void)d;(void)e;}void frame(int a,int b,int c,int d,uint16_t e){rect(a,b,c,d,e);}void led_button(int a,int b){(void)a;(void)b;}void led_key(int a,int b){(void)a;(void)b;}
+static void block(void){memset(out,0,sizeof(out));audio(out,256);for(int i=0;i<512;i+=2){assert(out[i]==out[i+1]);assert(out[i]>=-32768&&out[i]<=32767);}}
+static void press(int b){btn=b;loop();block();}
+int main(void){
+ Decoder d;for(uint32_t t=0;t<BANK_COUNT;t++){decoder_start(&d,t);int any=0;for(uint32_t i=0;i<tracks[t].samples;i++)any|=(decoder_sample(&d)!=0);assert(any);assert(d.frame==tracks[t].hops);}
+ setup();block();assert(playing&&track==0);press(BTN_OCT_DOWN);assert(track==38);press(BTN_OCT_UP);assert(track==0);enc[ENC_SELECT]=5;loop();block();assert(track==5);k=24;loop();block();assert(track==24);
+ press(BTN_FX);assert(params==0);press(BTN_PLAY);assert(!playing);block();for(int i=0;i<512;i++)assert(!out[i]);press(BTN_PLAY);assert(playing);
+ press(BTN_ENV);assert(params==(65u|(65u<<8)|(36u<<16)|(20u<<24)));
+ for(int i=0;i<4;i++)enc[ENC_KNOB1+i]=100;loop();block();assert(params==0x64646464u);
+ press(BTN_FX);assert(params==0);select_track(36);block();assert(track==36);
+ for(int i=0;i<100;i++)block();assert(track==36);press(BTN_SEQ);
+ for(int i=0;i<10000&&track==36;i++)block();assert(track==37);
+ press(BTN_HOME);assert(!playing);
+ puts("PASS: all 39 decoders, selection, pause, looping, FX values, mono and sample bounds");return 0;
+}

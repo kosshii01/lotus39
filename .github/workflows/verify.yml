@@ -1,0 +1,50 @@
+name: Verify codec and Foma integration
+on:
+  push:
+    branches: [main]
+    paths: ['src/**','tests/**','tools/**','pack.py','firmware.json','.github/workflows/verify.yml']
+  workflow_dispatch:
+    inputs:
+      hardware_candidate:
+        description: Also compile a non-release hardware test fixture (not for flashing)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Generate full-size test bank and check codec
+        run: |
+          python tests/make_fixture.py "$RUNNER_TEMP/fixture.zip"
+          python pack.py "$RUNNER_TEMP/fixture.zip" "$RUNNER_TEMP/fixture-bank"
+          cc -O2 -Itests -I"$RUNNER_TEMP/fixture-bank" tests/test_host.c -o "$RUNNER_TEMP/test-lotus"
+          "$RUNNER_TEMP/test-lotus"
+      - name: Check browser panel JS
+        run: node --check docs/emu/panel.js
+      - name: Compile standard Foma WASM using full-size test bank
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          python tools/build_local.py --native-wasm --bank "$RUNNER_TEMP/fixture-bank/bank.h" --out "$RUNNER_TEMP/lotus-web-check"
+      - name: Compile optional hardware candidate with test-only audio
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.hardware_candidate }}
+        run: |
+          python tools/build_local.py --target --bank "$RUNNER_TEMP/fixture-bank/bank.h" --out "$RUNNER_TEMP/lotus-target-check"
+          ls -l "$RUNNER_TEMP/lotus-target-check/UNVERIFIED_DO_NOT_FLASH.fwsc"
+      - name: Retain build metadata only (not firmware or test audio)
+        uses: actions/upload-artifact@v4
+        with:
+          name: lotus39-validation-metadata
+          path: |
+            ${{ runner.temp }}/fixture-bank/manifest.csv
+            ${{ runner.temp }}/lotus-web-check/build-info.json
+            ${{ runner.temp }}/lotus-target-check/build-info.json
