@@ -1,0 +1,12 @@
+{
+  "name": "LOTUS 39",
+  "version": "0.3.2",
+  "identity": "FM-1_94",
+  "platform": "felucca",
+  "options": {
+    "usb_audio": false,
+    "trs_midi": false,
+    "midi_clock": false,
+    "bluetooth": false
+  }
+}

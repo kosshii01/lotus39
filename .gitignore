@@ -1,0 +1,10 @@
+private*/
+output*/
+*.fwsc
+*.rfm1
+*.wav
+*.f1a
+*.zip
+bank.h
+bank.bin
+__pycache__/
