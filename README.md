@@ -2,7 +2,7 @@
 
 A Buddha-machine inspired sound machine for the M-VAVE FM-1.
 
-**v0.8.0 development preview — no hardware-verified release yet.**
+**[v0.8.0 release](https://github.com/kosshii01/lotus39/releases/tag/v0.8.0) — hardware operation confirmed by the project owner.**
 
 ![LOTUS 39 LCD illustration](docs/lcd.svg)
 
@@ -25,7 +25,7 @@ The original recovered recordings remain the reference bank for personal builds.
 
 The project is independent of M-VAVE and is not submitted to The Firmware Hub.
 
-See [CREDITS.md](CREDITS.md) and [AUDIO_LICENSE.md](AUDIO_LICENSE.md). No automatic device flashing. The [local-file installer](https://kosshii01.github.io/lotus39/install/) accepts trusted FM-1 FWSC files and hash-verified official V15. No hardware-tested LOTUS 39 FWSC is published; device and recovery tests remain required before a release. No files are uploaded. 
+See [CREDITS.md](CREDITS.md) and [AUDIO_LICENSE.md](AUDIO_LICENSE.md). No automatic device flashing. The [local-file installer](https://kosshii01.github.io/lotus39/install/) accepts trusted FM-1 FWSC files and hash-verified official V15. The hardware-confirmed v0.8.0 reference FWSC is personal-only because audio redistribution rights are unverified; the public release provides source and a local reconstruction kit. No files are uploaded. 
 
 ## v0.5.0
 

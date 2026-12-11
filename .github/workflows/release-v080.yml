@@ -1,4 +1,4 @@
-name: Publish v0.8.0 source release
+name: Promote v0.8.0 to hardware-confirmed release
 on:
   push:
     branches: [main]
@@ -6,62 +6,45 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: release-v080
   cancel-in-progress: false
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 28fd39844e76c9e7ad6da5f237e8b2809cab3a3d
           fetch-depth: 0
-      - name: Verify exact release source
-        run: |
-          test "$(git rev-parse HEAD)" = "28fd39844e76c9e7ad6da5f237e8b2809cab3a3d"
-          python -c 'import json; assert json.load(open("firmware.json"))["version"] == "0.8.0"'
-      - name: Publish source-only prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify tag and obtain exact audio-free target template
         run: |
           set -euo pipefail
-          if gh release view v0.8.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release already exists; not overwriting"
-            exit 0
-          fi
-          if git ls-remote --exit-code --tags origin refs/tags/v0.8.0 >/dev/null 2>&1; then
-            test "$(git ls-remote --tags origin refs/tags/v0.8.0 | cut -f1)" = "28fd39844e76c9e7ad6da5f237e8b2809cab3a3d"
-          fi
-          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
-          ## LOTUS 39 v0.8.0 — Transport and stability update
-          
-          Experimental custom firmware for the M-VAVE FM-1 (target identity FM-1_948).
-          
-          ### Changes
-          - Power-on automatically plays the last saved track.
-          - Track selection using SELECT, PRESETS, ALGORITHM, OCT +/- or the keyboard preserves play/pause state.
-          - REC rewinds without starting a stopped track; HOME stops and rewinds; PLAY pauses/resumes.
-          - Stopped playback is silent even with NOISE and ROOM enabled.
-          - Audio processing waits for initialization. Pending SAVE requests survive track changes.
-          - Widened TONE filter intermediate arithmetic to avoid signed overflow.
-          - Retains persistent track, GLO and four effect values; calibrated palette and encoder acceleration are unchanged.
-          
-          ### Verification
-          - [Host regression tests, UBSan, 600-record flash journal simulation and standard Foma WASM compilation](https://github.com/kosshii01/lotus39/actions/runs/48830513909): passed.
-          - [JieLi target build with non-audio placeholder](https://github.com/kosshii01/lotus39/actions/runs/48830514029): passed.
-          - Actual hardware behavior of this revision remains unverified.
-          
-          ### Installation and audio
-          This is a **source-only pre-release**. The reference recordings have unverified redistribution rights, so no original-audio FWSC or RFM1 is hosted in this public release. The source includes the codec and local build tools; use authorized local audio. Do not flash the silent CI template.
-          
-          - [Local build guide](https://github.com/kosshii01/lotus39/blob/v0.8.0/docs/BUILD.md)
-          - [Local-file Web Installer](https://kosshii01.github.io/lotus39/install/)
-          - [Cheat sheet](https://kosshii01.github.io/lotus39/cheatsheet/)
-          - [Credits](https://github.com/kosshii01/lotus39/blob/v0.8.0/CREDITS.md) and [audio rights](https://github.com/kosshii01/lotus39/blob/v0.8.0/AUDIO_LICENSE.md)
-          
-          ### 日本語
-          停止中の選曲で勝手に再生される不具合を修正。電源ON時の自動再生と再生中の選曲は維持。停止時の無音化、保存要求の取りこぼし、起動時の初期化順序なども修正しました。実機未検証のためプレリリース扱いです。元音源の再配布許諾が未確認のため、公開版はソースコードのみです。
-          NOTES
-          gh release create v0.8.0 --repo "$GITHUB_REPOSITORY" --target "28fd39844e76c9e7ad6da5f237e8b2809cab3a3d" --title "LOTUS 39 v0.8.0" --prerelease --notes-file "$RUNNER_TEMP/release-notes.md"
-          gh release view v0.8.0 --repo "$GITHUB_REPOSITORY" --json url,tagName,isPrerelease,targetCommitish
+          test "$(git ls-remote --tags origin refs/tags/v0.8.0 | cut -f1)" = "28fd39844e76c9e7ad6da5f237e8b2809cab3a3d"
+          mkdir -p "$RUNNER_TEMP/kit/template"
+          gh run download 48830514029 --repo "$GITHUB_REPOSITORY" --name target-template-NOT-FOR-FLASHING --dir "$RUNNER_TEMP/kit/template"
+          cd "$RUNNER_TEMP/kit/template"
+          sha256sum -c <<'HASHES'
+          7e0a251b353405e9ca8b20c4a9245177bd96111a64d0291541221952de4a2645  firmware.bin
+          d8f0fdf38d08f8a4ac2c75c4e13d719734ebd858a13e57edc0e5db1228e86d69  firmware.fwsc
+          f602071a0000b698f2dd10550aef37d411ebf90c53a1af324175dc2adb247e2d  fm1pkg_make.py
+          769e36dbc8eb7a292ed2e4205f37d0586334c5d1279c15e4834015336e101cbb  metadata.json
+          97a167e6899a35d84175151bf06f8d6d094522b9348f7d7a89e4579af82cdbcd  placeholder.bin
+          HASHES
+          test "$(find . -type f | wc -l)" -eq 5
+      - name: Prepare reconstruction kit
+        run: |
+          cp tools/release-v080/assemble_v080.py "$RUNNER_TEMP/kit/"
+          cp tools/release-v080/README.md "$RUNNER_TEMP/kit/"
+          cp LICENSE "$RUNNER_TEMP/kit/"
+          python -m py_compile "$RUNNER_TEMP/kit/assemble_v080.py"
+          cd "$RUNNER_TEMP/kit"
+          zip -q -r "$RUNNER_TEMP/LOTUS39-v0.8.0-local-build-kit.zip" README.md LICENSE assemble_v080.py template
+      - name: Publish release and asset
+        run: |
+          set -euo pipefail
+          gh release upload v0.8.0 "$RUNNER_TEMP/LOTUS39-v0.8.0-local-build-kit.zip" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit v0.8.0 --repo "$GITHUB_REPOSITORY" --prerelease=false --draft=false --latest --notes-file tools/release-v080/RELEASE_NOTES.md
+          gh release view v0.8.0 --repo "$GITHUB_REPOSITORY" --json url,tagName,isPrerelease,isDraft,assets
