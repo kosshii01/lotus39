@@ -5,7 +5,9 @@ static volatile uint32_t request,ack_request=~0u,params,playing_request=1,repeat
 static uint32_t ui_track,ui_seq,ui_play=1,ui_repeat,ui_fx[4]={25,30,12,15};
 static uint32_t vivid; /* 0 = saturated default, 1 = brighter */
 #define LOTUS_TRACK_MAGIC 0x4C333954u
-static uint32_t saved_state=0,observed_state=~0u,changed_at,save_attempt;
+#define LOTUS_DEFAULT_FX (25u|(30u<<8)|(12u<<16)|(15u<<24))
+static uint32_t saved_state=0,observed_state=~0u,saved_fx=LOTUS_DEFAULT_FX,observed_fx=~0u,changed_at,save_attempt;
+static int fx_valid(uint32_t p){for(unsigned i=0;i<4;i++)if(((p>>(8*i))&255u)>100u)return 0;return 1;}
 #define LOTUS_GLO_BIT 0x100u
 static int state_valid(uint32_t v){return !(v&~0x13fu)&&(v&63u)<BANK_COUNT;}
 static int save_failed;
@@ -85,25 +87,36 @@ static void remember_track(uint32_t now,int force){
  uint32_t t=actual;
  if(t>=BANK_COUNT)return;
  uint32_t state=t|(vivid?LOTUS_GLO_BIT:0u);
- if(state!=observed_state){observed_state=state;changed_at=now;}
- if(state==saved_state)return;
+ uint32_t p=params;
+ if(state!=observed_state||p!=observed_fx){observed_state=state;observed_fx=p;changed_at=now;}
+ if(state==saved_state&&p==saved_fx)return;
  if(!force && (now-changed_at<350u || (save_failed && now-save_attempt<5000u)))return;
- uint32_t record[2]={LOTUS_TRACK_MAGIC,state};save_attempt=now;
- if(settings_save(record,sizeof record)==0){saved_state=state;save_failed=0;}
+ uint32_t record[3]={LOTUS_TRACK_MAGIC,state,p};save_attempt=now;
+ if(settings_save(record,sizeof record)==0){saved_state=state;saved_fx=p;save_failed=0;}
  else save_failed=1;
 }
-void setup(void){uint32_t record[2]={0,0};if(settings_load(record,sizeof record)==0&&record[0]==LOTUS_TRACK_MAGIC&&state_valid(record[1]))saved_state=record[1];vivid=!!(saved_state&LOTUS_GLO_BIT);palette();led_button(BTN_GLO,vivid);params=25u|(30u<<8)|(12u<<16)|(15u<<24);seen=~0u;select_track(saved_state&63u);reset_fx();static_screen();draw();}
+void setup(void){
+ uint32_t record[3]={0,0,LOTUS_DEFAULT_FX};
+ saved_state=0;saved_fx=LOTUS_DEFAULT_FX;observed_state=observed_fx=~0u;save_failed=0;
+ if(settings_load(record,sizeof record)==0&&record[0]==LOTUS_TRACK_MAGIC&&state_valid(record[1])&&fx_valid(record[2])){saved_state=record[1];saved_fx=record[2];}
+ vivid=!!(saved_state&LOTUS_GLO_BIT);palette();led_button(BTN_GLO,vivid);
+ for(unsigned i=0;i<4;i++)ui_fx[i]=(saved_fx>>(8*i))&255u;
+ params=saved_fx;seen=~0u;select_track(saved_state&63u);reset_fx();static_screen();
+ last_req=last_params=last_play=last_repeat=last_prog=last_level=~0u;draw();
+}
 void loop(void){if(ack_request==request)ui_track=actual;int32_t delta=encoder(ENC_SELECT)+encoder(ENC_PRESETS)+encoder(ENC_ALGORITHM);if(button_pressed(BTN_OCT_UP))delta++;if(button_pressed(BTN_OCT_DOWN))delta--;if(delta)select_track((int32_t)ui_track+delta);for(int k=0;k<KEY_COUNT;k++)if(key_pressed(k))select_track(k);
  if(button_pressed(BTN_PLAY)){ui_play^=1;playing_request=ui_play;}if(button_pressed(BTN_HOME)){ui_play=0;playing_request=0;}if(button_pressed(BTN_REC))select_track(ui_track);if(button_pressed(BTN_SEQ)){ui_repeat^=1;repeat_request=ui_repeat;}
- if(button_pressed(BTN_FX)){for(int i=0;i<4;i++)ui_fx[i]=0;}
- if(button_pressed(BTN_SEL)){ui_fx[0]=25;ui_fx[1]=30;ui_fx[2]=12;ui_fx[3]=15;}
- if(button_pressed(BTN_ENV)){ui_fx[0]=65;ui_fx[1]=65;ui_fx[2]=36;ui_fx[3]=20;}
+ int preset_changed=0;
+ if(button_pressed(BTN_FX)){for(int i=0;i<4;i++)ui_fx[i]=0;preset_changed=1;}
+ if(button_pressed(BTN_SEL)){ui_fx[0]=25;ui_fx[1]=30;ui_fx[2]=12;ui_fx[3]=15;preset_changed=1;}
+ if(button_pressed(BTN_ENV)){ui_fx[0]=65;ui_fx[1]=65;ui_fx[2]=36;ui_fx[3]=20;preset_changed=1;}
  uint32_t now=millis();
  for(int i=0;i<4;i++)ui_fx[i]=(uint32_t)clamp((int32_t)ui_fx[i]+accelerated(&fx_accel[i],encoder(ENC_KNOB1+i),now),0,100);
  params=ui_fx[0]|(ui_fx[1]<<8)|(ui_fx[2]<<16)|(ui_fx[3]<<24);
  int glo_changed=button_pressed(BTN_GLO);
  if(glo_changed){vivid^=1;palette();static_screen();last_req=last_params=last_play=last_repeat=last_prog=last_level=~0u;led_button(BTN_GLO,vivid);draw();}
- remember_track(now,glo_changed||button_pressed(BTN_SAVE));
+ int save_pressed=button_pressed(BTN_SAVE);
+ remember_track(now,glo_changed||preset_changed||save_pressed);
  if(now-last_draw>=100){last_draw=now;draw();}}
 static void begin(uint32_t t){track=t%BANK_COUNT;decoder_start(&dec,track);position=0;phase=0;a=decoder_sample(&dec);b=tracks[track].samples>1?decoder_sample(&dec):a;fade=0;actual=track;progress=0;}
 static int32_t abs32(int32_t x){return x<0?-x:x;}

@@ -22,9 +22,9 @@ p=root/'platform/fm1.c';s=p.read_text()
 a='int settings_load(void *p, uint32_t n) {'
 assert s.count(a)==1
 j=(Path(__file__).resolve().parent/'lotus_track_journal.h').read_text()
-s=s.replace(a,j+'\n'+a+'\n  if(n==8u)return lt_load(p);')
+s=s.replace(a,j+'\n'+a+'\n  if(n==12u)return lt_load(p);')
 a='int settings_save(const void *p, uint32_t n) { /* p is in RAM (the flash driver wants it) */'
 assert s.count(a)==1
-s=s.replace(a,a+'\n  if(n==8u)return lt_save(p);')
+s=s.replace(a,a+'\n  if(n==12u)return lt_save(p);')
 p.write_text(s)
-print('Applied per-FX fast quadrature and two-sector track journal')
+print('Applied per-FX fast quadrature and two-sector state journal')
